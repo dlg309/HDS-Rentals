@@ -1,0 +1,45 @@
+{
+  "name": "hds-admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "HDS Rentals private admin site",
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c green,blue \"tsx watch server/index.ts\" \"vite\"",
+    "start": "tsx server/index.ts",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "import": "tsx scripts/import.ts",
+    "backup": "tsx scripts/backup.ts",
+    "restore": "tsx scripts/restore.ts",
+    "supabase:prepare": "tsx scripts/prepare-supabase.ts"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/source-serif-4": "^5.3.2",
+    "@hono/node-server": "^2.1.13",
+    "@supabase/supabase-js": "^2.120.1",
+    "hono": "^5.0.3",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

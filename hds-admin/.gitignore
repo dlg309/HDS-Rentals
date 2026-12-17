@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.data/
+backups/
+.env
+.env.local
+*.log
+# Private business files never belong in this repository
+reference/
+private/
+*.xlsx
+HDS-Research.json
+test-results/
+supabase/hds-setup.sql
