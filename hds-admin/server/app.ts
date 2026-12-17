@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
-import { verify } from 'hono/jwt';
+import { createSupabaseVerifier } from './supabaseAuth.js';
 import { randomBytes, createHash } from 'node:crypto';
 import type { Database, Claims, Tx } from './db.js';
 import { validateUpload, type FileStore } from './storage.js';
@@ -10,7 +10,7 @@ export interface AppOptions {
   db: Database;
   files: FileStore;
   authMode: 'local' | 'supabase';
-  supabase?: { url: string; anonKey: string; jwtSecret: string };
+  supabase?: { url: string; anonKey: string; jwtSecret?: string };
   /** Shown on the sign-in screen. Never implies real security in local mode. */
   label?: string;
 }
@@ -107,6 +107,7 @@ export function createApp(opts: AppOptions) {
   const { db, files } = opts;
   const app = new Hono<{ Variables: Vars }>();
   let columnCache: Record<string, Set<string>> | null = null;
+  const verifySupabase = opts.supabase ? createSupabaseVerifier({ url: opts.supabase.url, jwtSecret: opts.supabase.jwtSecret }) : null;
 
   async function columns(table: string) {
     if (!columnCache) {
@@ -182,13 +183,11 @@ export function createApp(opts: AppOptions) {
       const auth = c.req.header('authorization') ?? '';
       const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
       if (token) {
-        try {
-          const payload = (await verify(token, opts.supabase!.jwtSecret, 'HS256')) as any;
+        const payload = await verifySupabase!(token);
+        if (payload) {
           if (payload.aal !== 'aal2') throw new HttpError(403, 'Finish two-step verification to continue.', { reason: 'mfa_required' });
           claims = { sub: payload.sub, aal: payload.aal };
           c.set('token', token);
-        } catch (e) {
-          if (e instanceof HttpError) throw e;
         }
       }
     }

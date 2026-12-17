@@ -26,7 +26,8 @@ async function main() {
   const db = await openDatabase();
   let files;
   if (authMode === 'supabase') {
-    const need = ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_JWT_SECRET', 'SUPABASE_SERVICE_ROLE_KEY', 'DATABASE_URL'];
+    // SUPABASE_JWT_SECRET is optional: only for projects still on the legacy shared signing secret.
+    const need = ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'DATABASE_URL'];
     const missing = need.filter((k) => !process.env[k]);
     if (missing.length) {
       console.error(`Connected mode needs: ${missing.join(', ')}. See .env.example.`);
@@ -41,7 +42,7 @@ async function main() {
     db,
     files,
     authMode,
-    supabase: authMode === 'supabase' ? { url: process.env.SUPABASE_URL!, anonKey: process.env.SUPABASE_ANON_KEY!, jwtSecret: process.env.SUPABASE_JWT_SECRET! } : undefined,
+    supabase: authMode === 'supabase' ? { url: process.env.SUPABASE_URL!, anonKey: process.env.SUPABASE_ANON_KEY!, jwtSecret: process.env.SUPABASE_JWT_SECRET || undefined } : undefined,
     label: 'Local demo — anyone using this computer can open it',
   });
 
