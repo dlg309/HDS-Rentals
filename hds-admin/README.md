@@ -78,6 +78,18 @@ Records and file contents are restored separately. Files past their agreed delet
 - Client delivery uses a private link to that booking's approved delivery files only, valid 1–30 days. Only a fingerprint of the link is stored. Revoking it or its expiry stops it at once (HTTP 410); a file someone already downloaded stays with them.
 - Card numbers are never stored, only the processor's reference. Re-entering the same reference never counts a payment twice.
 
+## Browser demo (made-up data)
+
+`npm run build:demo` builds a copy of the app into `dist-demo/` that runs entirely in the browser:
+the same server code and database rules run inside the page, filled with made-up sample data
+(no business files are read or bundled). Changes are kept only in that browser, and
+**Settings → Reset demo** starts over.
+
+It is for trying the screens and giving feedback, not for real use: anyone with the page can
+pick either admin, nothing is shared between people, and it is not secure shared access.
+Inside the claude.ai viewer, CSV/backup downloads, printing and private client links are
+turned off.
+
 ## Connected mode (for real shared use) — not yet done
 
 Nothing below has been run. It needs the admins' own Supabase project.

@@ -1,3 +1,4 @@
+import { DEMO } from '../lib/demo';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useNavigate, Link } from 'react-router-dom';
 import { Icon } from './Icon';
@@ -219,7 +220,7 @@ export function Layout({ children, onSignOut }: { children: ReactNode; onSignOut
             Settings & backup
           </NavLink>
         </div>
-        <div className="sidebar-foot">{mode === 'local' ? 'Local demo on this computer. Not secure shared access.' : 'Connected · private'}</div>
+        <div className="sidebar-foot">{DEMO ? 'Demo with made-up data. Saved only in this browser.' : mode === 'local' ? 'Local demo on this computer. Not secure shared access.' : 'Connected · private'}</div>
       </nav>
 
       <div className="main">
@@ -227,7 +228,7 @@ export function Layout({ children, onSignOut }: { children: ReactNode; onSignOut
           <Search />
           <NewMenu />
           <div className="who">
-            {mode === 'local' && <span className="badge badge-amber" title="Sign-in on this local copy is a simple picker">Local demo</span>}
+            {mode === 'local' && <span className="badge badge-amber" title={DEMO ? 'Made-up data, saved only in this browser' : 'Sign-in on this local copy is a simple picker'}>{DEMO ? 'Demo data' : 'Local demo'}</span>}
             <div className="avatar" aria-hidden>
               {initials(me.display_name)}
             </div>

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState, lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react';
+import { BrowserRouter, HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { DEMO } from './lib/demo';
 import { api, setAuthToken } from './lib/api';
 import { AppDataProvider, type Member } from './lib/app';
 import { Layout } from './components/Layout';
@@ -20,6 +21,7 @@ import Media from './pages/Media';
 import Settings from './pages/Settings';
 import { Library, More } from './pages/Hubs';
 
+const Router = DEMO ? HashRouter : BrowserRouter;
 const SupabaseSignIn = lazy(() => import('./pages/SupabaseSignIn'));
 
 type AuthState = { status: 'loading' } | { status: 'signed-out'; options: any; error?: string } | { status: 'signed-in'; me: Member; mode: 'local' | 'supabase' };
@@ -39,7 +41,15 @@ function LocalSignIn({ options, onDone, error }: { options: any; onDone: () => v
         </div>
         <div className="notice" role="note">
           <div>
-            <strong>Local demo mode.</strong> Anyone using this computer can open this copy. It is not secure shared access. The connected version uses invited accounts with two-step verification.
+            {DEMO ? (
+              <>
+                <strong>Demo with made-up data.</strong> Everything runs inside this browser and nothing is sent anywhere. Your changes are saved only in this browser. Try anything; you can reset it from Settings.
+              </>
+            ) : (
+              <>
+                <strong>Local demo mode.</strong> Anyone using this computer can open this copy. It is not secure shared access. The connected version uses invited accounts with two-step verification.
+              </>
+            )}
           </div>
         </div>
         {err && <div className="notice error" role="alert">{err}</div>}
@@ -54,7 +64,8 @@ function LocalSignIn({ options, onDone, error }: { options: any; onDone: () => v
                 style={{ justifyContent: 'center', minHeight: 44 }}
                 onClick={async () => {
                   try {
-                    await api('/api/auth/local/login', { method: 'POST', body: { member_id: m.id } });
+                    const r = await api<{ token?: string }>('/api/auth/local/login', { method: 'POST', body: { member_id: m.id } });
+                    if (r.token) setAuthToken(r.token);
                     onDone();
                   } catch (e) {
                     setErr((e as Error).message);
@@ -84,9 +95,12 @@ export default function App() {
     }
   }, []);
 
+  const signedIn = useRef(false);
+  signedIn.current = auth.status === 'signed-in';
   useEffect(() => {
     refresh();
-    const h = () => refresh();
+    // Only react to an expired session while signed in, so a signed-out screen never loops.
+    const h = () => signedIn.current && refresh();
     window.addEventListener('hds:signed-out', h);
     return () => window.removeEventListener('hds:signed-out', h);
   }, [refresh]);
@@ -111,7 +125,7 @@ export default function App() {
 
   return (
     <ToastProvider>
-      <BrowserRouter>
+      <Router>
         <AppDataProvider me={auth.me} mode={auth.mode}>
           <Routes>
             <Route path="/quotes/:id/print" element={<QuotePrint />} />
@@ -142,7 +156,7 @@ export default function App() {
             />
           </Routes>
         </AppDataProvider>
-      </BrowserRouter>
+      </Router>
     </ToastProvider>
   );
 }

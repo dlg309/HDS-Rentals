@@ -1,3 +1,4 @@
+import { DEMO } from '../lib/demo';
 import { useState } from 'react';
 import { api, downloadPrivate, invalidate, useApi } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -19,6 +20,7 @@ export default function Settings({ onSignOut }: { onSignOut: () => void }) {
   const activity = useApi<any[]>('/api/activity');
   const [names, setNames] = useState<Record<string, string>>({});
   const [deactivate, setDeactivate] = useState<any>(null);
+  const [resetAsk, setResetAsk] = useState(false);
   const cutover = meta.cutover ?? { source_of_truth: 'workbook', verified_by: [] };
   const verified: string[] = cutover.verified_by ?? [];
   const policies: string[] = meta.policies ?? [];
@@ -74,7 +76,12 @@ export default function Settings({ onSignOut }: { onSignOut: () => void }) {
             ))}
           </div>
           <div className="notice" style={{ marginTop: 12 }}>
-            {mode === 'local' ? (
+            {DEMO ? (
+              <>
+                <strong>Demo with made-up data.</strong> Everything runs inside this browser. Nothing is sent anywhere, and each person who opens the demo has their own copy. The real version uses
+                invited accounts with two-step verification.
+              </>
+            ) : mode === 'local' ? (
               <>
                 <strong>Local demo mode.</strong> This copy runs only on this computer, with no passwords and no multifactor sign-in. It is not secure shared access. For real use, connect the hosted
                 database with separate invited accounts and multifactor authentication (see the README).
@@ -111,6 +118,17 @@ export default function Settings({ onSignOut }: { onSignOut: () => void }) {
           {cutover.switched_at && <p className="small muted">Switched {fmtDateTime(cutover.switched_at)}.</p>}
         </section>
 
+        {DEMO && (
+          <section className="card" aria-labelledby="demo-reset">
+            <div className="card-head">
+              <h3 id="demo-reset">Demo copy</h3>
+            </div>
+            <p className="small">Start over with fresh sample data. This clears everything you added in this browser, including uploaded files.</p>
+            <button className="btn-danger" onClick={() => setResetAsk(true)}>
+              Reset demo
+            </button>
+          </section>
+        )}
         <section className="card" aria-labelledby="bk">
           <div className="card-head">
             <h3 id="bk">Backups</h3>
@@ -182,6 +200,19 @@ export default function Settings({ onSignOut }: { onSignOut: () => void }) {
         </button>
       </div>
 
+      {resetAsk && (
+        <Confirm
+          title="Reset the demo?"
+          body="Everything you added or changed in this browser is removed and the sample data comes back."
+          confirmLabel="Reset demo"
+          danger
+          onClose={() => setResetAsk(false)}
+          onConfirm={async () => {
+            const { resetDemo } = await import('../demo/backend');
+            await resetDemo();
+          }}
+        />
+      )}
       {deactivate && (
         <Confirm
           title={`Remove ${deactivate.display_name}'s access?`}

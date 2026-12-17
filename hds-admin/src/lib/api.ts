@@ -6,10 +6,26 @@ export class ApiError extends Error {
   }
 }
 
+const DEMO_KEY = 'hds-demo-token';
 let authToken: string | null = null;
-/** Connected (Supabase) mode only: the admin's access token, sent to our own server. */
+if (import.meta.env.VITE_DEMO === '1') {
+  try {
+    authToken = sessionStorage.getItem(DEMO_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+/** Connected mode: the admin's access token. Browser demo: the demo session token. */
 export function setAuthToken(t: string | null) {
   authToken = t;
+  if (import.meta.env.VITE_DEMO === '1') {
+    try {
+      if (t) sessionStorage.setItem(DEMO_KEY, t);
+      else sessionStorage.removeItem(DEMO_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+  }
 }
 
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -35,7 +51,8 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     json = null;
   }
   if (!res.ok) {
-    if (res.status === 401) window.dispatchEvent(new CustomEvent('hds:signed-out'));
+    // A signed-in session ran out: tell the app once. The sign-in check itself never triggers this.
+    if (res.status === 401 && path !== '/api/me') window.dispatchEvent(new CustomEvent('hds:signed-out'));
     throw new ApiError(res.status, json?.error ?? `Request failed (${res.status})`, json);
   }
   return json as T;

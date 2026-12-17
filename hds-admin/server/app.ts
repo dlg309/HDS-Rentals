@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { createSupabaseVerifier } from './supabaseAuth.js';
-import { randomBytes, createHash } from 'node:crypto';
+import { randomToken, sha256Hex } from './webcrypto.js';
 import type { Database, Claims, Tx } from './db.js';
 import { validateUpload, type FileStore } from './storage.js';
 import { invoice, eventEconomics, balanceDueOn, type Assumptions } from '../shared/calc.js';
@@ -13,6 +13,8 @@ export interface AppOptions {
   supabase?: { url: string; anonKey: string; jwtSecret?: string };
   /** Shown on the sign-in screen. Never implies real security in local mode. */
   label?: string;
+  /** Browser demo: session token travels in a header because the in-page server cannot set cookies. */
+  demo?: boolean;
 }
 
 type Vars = { claims: Claims; token?: string };
@@ -97,7 +99,7 @@ export function mapDbError(e: any): HttpError {
 }
 
 const humanize = (s: string) => s.replace(/_cents$/, '').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+const sha256 = (s: string) => sha256Hex(s);
 const ident = (s: string) => {
   if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new HttpError(400, 'Bad field name');
   return `"${s}"`;
@@ -107,6 +109,12 @@ export function createApp(opts: AppOptions) {
   const { db, files } = opts;
   const app = new Hono<{ Variables: Vars }>();
   let columnCache: Record<string, Set<string>> | null = null;
+  const localSessionToken = (c: Context) => {
+    const cookie = getCookie(c, 'hds_session');
+    if (cookie) return cookie;
+    const auth = c.req.header('authorization') ?? '';
+    return opts.demo && auth.startsWith('Bearer ') ? auth.slice(7) : undefined;
+  };
   const verifySupabase = opts.supabase ? createSupabaseVerifier({ url: opts.supabase.url, jwtSecret: opts.supabase.jwtSecret }) : null;
 
   async function columns(table: string) {
@@ -142,7 +150,7 @@ export function createApp(opts: AppOptions) {
       return c.json({ mode: 'supabase', supabaseUrl: opts.supabase!.url, anonKey: opts.supabase!.anonKey });
     }
     const members = await db.asOwner((tx) => tx.query(`select id, display_name, active from public.members order by display_name`));
-    return c.json({ mode: 'local', label: opts.label ?? 'Local demo', members });
+    return c.json({ mode: 'local', demo: !!opts.demo, label: opts.label ?? 'Local demo', members });
   });
 
   app.post('/api/auth/local/login', async (c) => {
@@ -151,17 +159,20 @@ export function createApp(opts: AppOptions) {
     const id = String(body.member_id ?? '');
     const m = await db.asOwner((tx) => tx.query(`select id from public.members where id::text = $1 and active`, [id]));
     if (!m.length) throw new HttpError(403, 'That admin does not have access.');
-    const token = randomBytes(32).toString('base64url');
+    const token = randomToken(32);
+    const th = await sha256(token);
     await db.asOwner((tx) =>
-      tx.query(`insert into public.local_sessions(token_hash, member_id, expires_at) values ($1, $2, now() + interval '12 hours')`, [sha256(token), id]),
+      tx.query(`insert into public.local_sessions(token_hash, member_id, expires_at) values ($1, $2, now() + interval '12 hours')`, [th, id]),
     );
     setCookie(c, 'hds_session', token, { httpOnly: true, sameSite: 'Strict', path: '/', maxAge: 12 * 3600 });
-    return c.json({ ok: true });
+    // Browser demo only: the in-page server cannot set cookies, so the page keeps the session token itself.
+    return c.json(opts.demo ? { ok: true, token } : { ok: true });
   });
 
   app.post('/api/auth/logout', async (c) => {
-    const token = getCookie(c, 'hds_session');
-    if (token) await db.asOwner((tx) => tx.query(`delete from public.local_sessions where token_hash = $1`, [sha256(token)]));
+    const token = localSessionToken(c);
+    const th = token ? await sha256(token) : null;
+    if (th) await db.asOwner((tx) => tx.query(`delete from public.local_sessions where token_hash = $1`, [th]));
     deleteCookie(c, 'hds_session', { path: '/' });
     return c.json({ ok: true });
   });
@@ -172,10 +183,11 @@ export function createApp(opts: AppOptions) {
     if (c.req.method !== 'GET' && c.req.header('x-hds-request') !== '1') throw new HttpError(403, 'Missing request header.');
     let claims: Claims | null = null;
     if (opts.authMode === 'local') {
-      const token = getCookie(c, 'hds_session');
+      const token = localSessionToken(c);
       if (token) {
+        const th = await sha256(token);
         const s = await db.asOwner((tx) =>
-          tx.query<{ member_id: string }>(`select member_id from public.local_sessions where token_hash = $1 and expires_at > now()`, [sha256(token)]),
+          tx.query<{ member_id: string }>(`select member_id from public.local_sessions where token_hash = $1 and expires_at > now()`, [th]),
         );
         if (s[0]) claims = { sub: s[0].member_id };
       }
@@ -592,7 +604,7 @@ export function createApp(opts: AppOptions) {
     const file = form.file;
     if (!(file instanceof File)) throw new HttpError(400, 'Choose a file to upload.');
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const v = validateUpload(bytes, file.type);
+    const v = await validateUpload(bytes, file.type);
     const meta = mediaFields(form as Record<string, unknown>);
     if (!meta.title) meta.title = file.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Untitled';
     if (meta.category === 'Inspiration') throw new HttpError(400, 'Save inspiration as a link to the original page instead of uploading a copy.');
@@ -647,7 +659,8 @@ export function createApp(opts: AppOptions) {
     const days = Math.min(Math.max(Number(body.days ?? 7), 1), 30);
     const ids: string[] = Array.isArray(body.media_ids) ? body.media_ids.map(String) : [];
     if (!ids.length) throw new HttpError(400, 'Choose at least one approved delivery file.');
-    const token = randomBytes(24).toString('base64url');
+    const token = randomToken(24);
+    const th = await sha256(token);
     const row = await asUser(c, async (tx) => {
       const ok = await tx.query<{ id: string }>(
         `select id from public.media where id = any($1::text[]) and booking_id = $2 and category = 'Delivery' and approval = 'Approved'
@@ -659,7 +672,7 @@ export function createApp(opts: AppOptions) {
         await tx.query(
           `insert into public.delivery_links(booking_id, token_hash, media_ids, expires_at, note) values ($1, $2, $3, now() + make_interval(days => $4), $5)
            returning id, booking_id, media_ids, expires_at, note`,
-          [body.booking_id, sha256(token), ids, days, body.note ?? null],
+          [body.booking_id, th, ids, days, body.note ?? null],
         )
       )[0];
     });
@@ -674,7 +687,7 @@ export function createApp(opts: AppOptions) {
 
   async function resolveLink(token: string) {
     return db.asOwner(async (tx) => {
-      const [l] = await tx.query<any>(`select * from public.delivery_links where token_hash = $1`, [sha256(token)]);
+      const [l] = await tx.query<any>(`select * from public.delivery_links where token_hash = $1`, [await sha256(token)]);
       if (!l || l.revoked_at || new Date(l.expires_at) <= new Date()) return null;
       const media = await tx.query<any>(
         `select id, title, mime, storage_key, kind, size_bytes from public.media where id = any($1::text[]) and booking_id = $2 and category = 'Delivery'

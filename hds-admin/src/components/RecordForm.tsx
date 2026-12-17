@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, invalidate, save, useApi } from '../lib/api';
 import { useApp } from '../lib/app';
 import { fmtDateTime, usd } from '../lib/format';
@@ -190,8 +190,24 @@ export function RecordDrawer({ table, record, fields, title, sub, defaults, onCl
   const [conflict, setConflict] = useState<Values | null>(null);
   const [tab, setTab] = useState<'details' | 'history'>('details');
   const [askArchive, setAskArchive] = useState(false);
+  // When a newer copy arrives while the form is open (for example a quote was just accepted),
+  // fields the admin has not touched take the new values. If the newer copy changed a field the
+  // admin is editing, the form keeps its starting version so saving shows the conflict screen.
+  const edited = useRef(new Set<string>());
+  const rowRef = useRef<Values | null>(record);
   useEffect(() => {
+    const prev = rowRef.current;
+    if (!record) return;
+    if (prev && prev.id === record.id && edited.current.size) {
+      const same = (k: string) => JSON.stringify(prev[k] ?? null) === JSON.stringify(record[k] ?? null);
+      if (![...edited.current].every(same)) return;
+      setValues((v) => ({ ...(defaults ?? {}), ...record, ...Object.fromEntries([...edited.current].map((k) => [k, v[k]])) }));
+    } else {
+      setValues({ ...(defaults ?? {}), ...record });
+    }
+    rowRef.current = record;
     setRow(record);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [record]);
 
   const changed = useMemo(() => {
@@ -227,6 +243,8 @@ export function RecordDrawer({ table, record, fields, title, sub, defaults, onCl
         saved = await save.update(table, row.id, overwriteVersion ?? row.version, changed);
       }
       setRow(saved);
+      edited.current.clear();
+      rowRef.current = saved;
       setValues({ ...saved });
       setConflict(null);
       invalidate();
@@ -235,7 +253,30 @@ export function RecordDrawer({ table, record, fields, title, sub, defaults, onCl
     } catch (e) {
       const err = e as ApiError;
       if (err.status === 409 && err.body?.reason === 'version_conflict') {
-        setConflict(err.body.current);
+        const current: Values = err.body.current;
+        const theirs = fields.filter((f) => f.type !== 'section' && JSON.stringify(current[f.key] ?? null) !== JSON.stringify(row?.[f.key] ?? null)).map((f) => f.key);
+        const overlap = theirs.some((k) => k in changed);
+        if (row && overwriteVersion === undefined && !overlap) {
+          // The newer copy changed other fields only: apply these edits on top of it.
+          try {
+            const saved = await save.update(table, row.id, current.version, changed);
+            setRow(saved);
+            edited.current.clear();
+            rowRef.current = saved;
+            setValues({ ...saved });
+            setConflict(null);
+            invalidate();
+            toast('Changes saved');
+            onSaved?.(saved);
+            return;
+          } catch (e2) {
+            const err2 = e2 as ApiError;
+            if (err2.status === 409 && err2.body?.current) setConflict(err2.body.current);
+            else setError(err2.message);
+            return;
+          }
+        }
+        setConflict(current);
       } else setError(err.message);
     } finally {
       setBusy(false);
@@ -247,6 +288,8 @@ export function RecordDrawer({ table, record, fields, title, sub, defaults, onCl
     try {
       const saved = await save.update(table, row.id, row.version, { archived });
       setRow(saved);
+      edited.current.clear();
+      rowRef.current = saved;
       setValues({ ...saved });
       invalidate();
       toast(archived ? 'Archived. Find it again with the Archived filter.' : 'Restored');
@@ -324,6 +367,8 @@ export function RecordDrawer({ table, record, fields, title, sub, defaults, onCl
                     className="btn-sm"
                     onClick={() => {
                       setRow(conflict);
+                      edited.current.clear();
+                      rowRef.current = conflict;
                       setValues({ ...conflict });
                       setConflict(null);
                     }}
@@ -344,7 +389,10 @@ export function RecordDrawer({ table, record, fields, title, sub, defaults, onCl
                   {f.label}
                 </div>
               ) : (
-                <FieldInput key={f.key} def={f} value={values[f.key]} invalid={touched && missing.includes(f.key)} onChange={(v) => setValues((x) => ({ ...x, [f.key]: v }))} />
+                <FieldInput key={f.key} def={f} value={values[f.key]} invalid={touched && missing.includes(f.key)} onChange={(v) => {
+                  edited.current.add(f.key);
+                  setValues((x) => ({ ...x, [f.key]: v }));
+                }} />
               ),
             )}
           </div>

@@ -2,7 +2,7 @@
 // - Stable IDs from the source (R01, T01, L01, E01, Box...).
 // - Insert-only: re-running never overwrites admin edits and never duplicates rows.
 // - Errors name row IDs only; no private content is printed.
-import { createHash } from 'node:crypto';
+import { sha256Hex } from './webcrypto.js';
 import type { Database, Tx } from './db.js';
 import { dollarsToCents } from '../shared/calc.js';
 
@@ -94,7 +94,7 @@ async function insertRows(tx: Tx, table: string, rows: Record<string, unknown>[]
 class DryRunRollback extends Error {}
 
 export async function runImport(db: Database, raw: string, opts: { dryRun?: boolean; decisions?: DecisionSeed[] } = {}): Promise<ImportReport> {
-  const sourceHash = createHash('sha256').update(raw).digest('hex');
+  const sourceHash = await sha256Hex(raw);
   let data: any;
   try {
     data = JSON.parse(raw);

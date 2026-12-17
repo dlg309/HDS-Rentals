@@ -1,6 +1,4 @@
-import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { randomUUID, createHash } from 'node:crypto';
+import { sha256Hex, storageKey } from './webcrypto.js';
 
 export interface FileStore {
   kind: 'local' | 'supabase';
@@ -57,42 +55,15 @@ export interface ValidatedFile {
   checksum: string;
 }
 
-export function validateUpload(bytes: Uint8Array, declared: string): ValidatedFile {
+export async function validateUpload(bytes: Uint8Array, declared: string): Promise<ValidatedFile> {
   const sniffed = sniff(bytes);
   if (!sniffed) throw Object.assign(new Error('This file type is not supported. Use JPG, PNG, WebP, HEIC, MP3, WAV, M4A, MP4, MOV, WebM or PDF.'), { status: 415 });
   const rule = ALLOWED[sniffed];
   const declaredRule = ALLOWED[declared];
   if (declaredRule && declaredRule.kind !== rule.kind) throw Object.assign(new Error('The file contents do not match its type.'), { status: 415 });
-  const cap = Math.min(rule.maxMb, Number(process.env.HDS_MAX_UPLOAD_MB ?? rule.maxMb));
+  const cap = Math.min(rule.maxMb, Number((typeof process !== 'undefined' && process.env?.HDS_MAX_UPLOAD_MB) || rule.maxMb));
   if (bytes.byteLength > cap * 1024 * 1024) throw Object.assign(new Error(`File is larger than the ${cap} MB limit for ${rule.kind.toLowerCase()} files.`), { status: 413 });
-  return { mime: sniffed, kind: rule.kind, ext: rule.ext, checksum: createHash('sha256').update(bytes).digest('hex') };
-}
-
-export class LocalFileStore implements FileStore {
-  kind = 'local' as const;
-  constructor(private dir: string) {
-    mkdirSync(dir, { recursive: true });
-  }
-  async put(bytes: Uint8Array, ext: string) {
-    const d = new Date();
-    const key = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${randomUUID()}.${ext}`;
-    const path = join(this.dir, key);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, bytes, { flag: 'wx' });
-    return key;
-  }
-  private path(key: string) {
-    if (!/^[\w/.-]+$/.test(key) || key.includes('..')) return null;
-    return join(this.dir, key);
-  }
-  async get(key: string) {
-    const p = this.path(key);
-    if (!p || !existsSync(p)) return null;
-    return new Uint8Array(readFileSync(p));
-  }
-  async getForDelivery(key: string) {
-    return this.get(key);
-  }
+  return { mime: sniffed, kind: rule.kind, ext: rule.ext, checksum: await sha256Hex(bytes) };
 }
 
 /**
@@ -104,8 +75,7 @@ export class SupabaseFileStore implements FileStore {
   kind = 'supabase' as const;
   constructor(private url: string, private anonKey: string, private serviceKey: string, private bucket = 'hds-private') {}
   async put(bytes: Uint8Array, ext: string, mime: string, userToken?: string) {
-    const d = new Date();
-    const key = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${randomUUID()}.${ext}`;
+    const key = storageKey(ext);
     const res = await fetch(`${this.url}/storage/v1/object/${this.bucket}/${key}`, {
       method: 'POST',
       headers: { apikey: this.anonKey, Authorization: `Bearer ${userToken}`, 'Content-Type': mime, 'x-upsert': 'false' },

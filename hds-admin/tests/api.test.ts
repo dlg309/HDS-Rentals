@@ -57,7 +57,7 @@ describe('access control', () => {
     const db = await openPGlite();
     await ensureLocalAdmins(db);
     const { createApp } = await import('../server/app.js');
-    const { LocalFileStore } = await import('../server/storage.js');
+    const { LocalFileStore } = await import('../server/localFiles.js');
     const app = createApp({ db, files: new LocalFileStore(mkdtempSync(join(tmpdir(), 'hds-'))), authMode: 'local' });
     const login = async (id: string) => (await app.request('/api/auth/local/login', { method: 'POST', body: JSON.stringify({ member_id: id }) })).headers.get('set-cookie')!.split(';')[0];
     const c1 = await login(env.admin1);

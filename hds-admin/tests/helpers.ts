@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openPGlite, ROOT, type Database } from '../server/db.js';
 import { createApp } from '../server/app.js';
-import { LocalFileStore } from '../server/storage.js';
+import { LocalFileStore } from '../server/localFiles.js';
 import { runImport } from '../server/importer.js';
 import { ensureLocalAdmins, LOCAL_ADMIN_IDS } from '../server/index.js';
 import { syntheticSnapshot } from './fixtures.js';

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { DEMO } from '../lib/demo';
 import { useApi } from '../lib/api';
 import { DUO_HELP, PACKAGE_LABEL } from '../lib/app';
 import { balanceDueOn, eventEconomics, forecast, invoice, paybackBookings, type PackageInputs } from '../../shared/calc';
@@ -40,6 +41,7 @@ const PACKAGE_FIELDS: FieldDef[] = [
 
 function QuoteBuilder({ packages, settings }: { packages: any[]; settings: any }) {
   const toast = useToast();
+  const nav = useNavigate();
   const [pkg, setPkg] = useState('Duo');
   const [client, setClient] = useState('');
   const [date, setDate] = useState('');
@@ -152,7 +154,10 @@ function QuoteBuilder({ packages, settings }: { packages: any[]; settings: any }
                 toast,
                 'Quote saved',
               );
-              if (r) window.open(`/quotes/${r.id}/print`, '_blank', 'noopener');
+              if (r) {
+                if (DEMO) nav(`/quotes/${r.id}/print`);
+                else window.open(`/quotes/${r.id}/print`, '_blank', 'noopener');
+              }
             }}
           >
             Save dated quote

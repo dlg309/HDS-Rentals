@@ -1,3 +1,4 @@
+import { DEMO } from '../lib/demo';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, invalidate, useApi } from '../lib/api';
@@ -226,6 +227,7 @@ function DeliveryLinkDialog({ booking, media, onClose }: { booking: any; media: 
           <input readOnly value={window.location.origin + result.path} onFocus={(e) => e.target.select()} aria-label="Private link" />
           <button className="btn-sm" onClick={() => navigator.clipboard?.writeText(window.location.origin + result.path)}>Copy link</button>
           <p className="small muted">Expires {fmtDateTime(result.expires_at)}.</p>
+          {DEMO && <p className="small muted">Demo: client links only open inside this browser, because nothing is hosted online.</p>}
         </div>
       )}
     </Modal>

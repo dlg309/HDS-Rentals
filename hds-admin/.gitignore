@@ -12,3 +12,4 @@ private/
 HDS-Research.json
 test-results/
 supabase/hds-setup.sql
+dist-demo/

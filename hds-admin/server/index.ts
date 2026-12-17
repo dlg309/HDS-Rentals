@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openDatabase, ROOT, type Database } from './db.js';
 import { createApp } from './app.js';
-import { LocalFileStore, SupabaseFileStore } from './storage.js';
+import { SupabaseFileStore } from './storage.js';
+import { LocalFileStore } from './localFiles.js';
 import { loadEnv } from './env.js';
 
 loadEnv();
